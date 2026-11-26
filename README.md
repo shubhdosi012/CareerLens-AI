@@ -47,3 +47,30 @@ CareerLens AI is a full-stack SaaS web application for resume diagnostics, job d
    npm run build
    npm start
    ```
+
+## Deploying on Vercel
+
+The Vite frontend is deployed as static files and the Express API is deployed
+as the `api/[...path].ts` Vercel Function. This is important: deploying only
+the `dist` folder would leave the chatbot and voice endpoints unavailable.
+
+1. Import the GitHub repository into Vercel with the repository root as the
+   **Root Directory**. Vercel will use `npm run build` and publish `dist`.
+2. In **Project Settings → Environment Variables**, add these values for
+   Production (and Preview if previews should use live AI):
+   - `GEMINI_API_KEY` — required for live chatbot and AI analysis.
+   - `GEMINI_MODEL` — optional; defaults to `gemini-2.5-flash`.
+   - `ELEVENLABS_API_KEY` — required for ElevenLabs voice listing, TTS, and STT.
+   - `ELEVENLABS_AGENT_ID` — optional; only needed for an ElevenLabs
+     Conversational AI signed session.
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and optionally
+     `VITE_ENABLE_GOOGLE_AUTH` — only for Supabase features. These are public
+     browser configuration values, not service-role credentials.
+3. Do **not** add `SUPABASE_SERVICE_ROLE_KEY` unless a future server-only
+   feature actually needs it. Never use `VITE_` for Gemini or ElevenLabs keys.
+4. Redeploy after changing any variable. Open `/api/health` on the deployment
+   to confirm that `aiConfigured` and `elevenLabsConfigured` are true (the
+   response does not expose keys).
+
+Without AI or ElevenLabs variables the application remains usable in its
+clearly labelled deterministic/demo mode.
