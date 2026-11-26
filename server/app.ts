@@ -8,7 +8,7 @@ import {
   generateInterviewDeterministic,
   improveResumeDeterministic,
   matchJobDeterministic,
-} from "./fallbackAnalyzer";
+} from "./fallbackAnalyzer.ts";
 import {
   fetchElevenLabsVoices,
   getElevenLabsSignedConversationUrl,
@@ -16,9 +16,9 @@ import {
   isElevenLabsConfigured,
   synthesizeElevenLabsSpeech,
   transcribeWithElevenLabs,
-} from "./elevenlabs";
-import { generateChatReply, generateStructuredJson, getGeminiModel, isGeminiConfigured } from "./gemini";
-import { buildMentorSystemPrompt, generateMentorDemoReply } from "./mentorPrompt";
+} from "./elevenlabs.ts";
+import { generateChatReply, generateStructuredJson, getGeminiModel, isGeminiConfigured } from "./gemini.ts";
+import { buildMentorSystemPrompt, generateMentorDemoReply } from "./mentorPrompt.ts";
 import type {
   InterviewQuestion,
   JobMatchResult,
