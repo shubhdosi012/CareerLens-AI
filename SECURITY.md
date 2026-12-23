@@ -4,22 +4,23 @@
 
 ## Executive summary
 
-The repository contains several useful safeguards: Zod request validation, request-body and upload size limits, server-side provider credentials, Supabase Row Level Security (RLS) policies on the documented tables, and a private resume-storage bucket with user-folder policies.
+The repository contains useful safeguards: Zod request validation, request-body and upload size limits, server-side provider credentials, Supabase Row Level Security (RLS) policies on the documented tables, and a private resume-storage bucket with user-folder policies.
 
-The following issues should be addressed before describing this application as production-ready.
+The local plaintext-password fallback identified in the earlier review has now been removed. Password-based account creation and sign-in require Supabase Auth; the local demo mode remains available and stores only its fixed sample profile. The remaining findings below still need attention before describing this application as production-ready.
 
 ## Findings
 
-### High priority — local fallback stores passwords in browser localStorage
+### Resolved — local fallback stored passwords in browser localStorage
 
-**Location:** `src/context/AuthContext.tsx` (`LOCAL_USERS_KEY`, local `signUp` and `signIn` fallback).
+**Location:** `src/context/AuthContext.tsx`.
 
-When Supabase is not configured, the local account fallback stores each password directly in a JSON object in browser localStorage. Any script executing in the origin, browser profile access, or a compromised dependency can read it. This is not secure authentication and must not be used for real accounts or real passwords.
+The former local account fallback stored passwords directly in browser localStorage. The fallback has been removed:
+- Email/password sign-in and account creation now fail closed with a clear message when Supabase Auth is not configured.
+- The legacy `careerlens_local_users_v1` store is removed during auth initialization.
+- The app retains the fixed, clearly labelled Demo Mode profile; it does not store a user password.
+- Only that fixed demo profile is accepted when restoring a local session.
 
-**Recommended remediation:**
-- Prefer requiring Supabase Auth for account creation and password sign-in.
-- If offline demonstration access is needed, retain only the clearly labelled demo account and remove the local password-account flow.
-- Do not attempt to make client-side password storage production-safe by adding a client-side hash; a hash stored beside the profile is still vulnerable to offline guessing and same-origin script access.
+**Important migration note:** Existing locally registered accounts from the old fallback are not migrated. Their saved local password records are deleted by the updated app on initialization. Users who need real accounts must use a configured Supabase Auth deployment.
 
 ### High priority — public shared analysis policy exposes complete rows
 
@@ -45,27 +46,11 @@ The API applies a process-local IP rate limiter, but the reviewed route handlers
 - Add a distributed rate limiter or provider-side usage limits; the in-memory map is per process and does not coordinate across serverless instances.
 - Add request timeouts and provider-specific cost/size controls.
 
-### Medium priority — local demo session data is trusted from localStorage
+### Resolved — local demo session validation and profile-write handling
 
 **Location:** `src/context/AuthContext.tsx`.
 
-The local session is parsed and cast to `UserProfile` without runtime validation. Browser storage is user-editable and should not be treated as a trusted identity source.
-
-**Recommended remediation:**
-- Keep demo mode clearly separate from authenticated mode.
-- Validate the stored shape before rendering it.
-- Never use a local demo profile as authorization evidence for server-side data access.
-
-### Medium priority — profile update errors are not surfaced
-
-**Location:** `src/context/AuthContext.tsx`, `updateProfile`.
-
-The Supabase `upsert` result is not checked for an error. The local UI state can be updated even when the database write fails, leaving the user with a misleading impression that the change was saved.
-
-**Recommended remediation:**
-- Check and propagate the Supabase error.
-- Update local state only after a successful remote write for authenticated users, or clearly indicate pending/failed synchronization.
-- Restrict accepted profile fields to an explicit allowlist.
+Local session restoration now accepts only the fixed demo profile shape and removes invalid or non-demo local session data. Authenticated profile updates now check and propagate Supabase write errors before updating local state. These changes reduce the risk of treating editable browser storage as a trusted identity or showing an unsaved database update as successful.
 
 ### Low priority — unnecessary service-role placeholders in the environment template
 
@@ -89,11 +74,11 @@ The template includes `SUPABASE_SERVICE_ROLE_KEY`, while the documented current 
 
 ## Verification checklist before production claims
 
-- [ ] Remove local plaintext-password authentication or replace it with Supabase Auth.
+- [x] Remove local plaintext-password authentication; require Supabase Auth for real accounts.
 - [ ] Narrow public analysis access to a safe, explicit set of fields.
 - [ ] Verify bearer-token authentication and authorization for protected API routes.
 - [ ] Replace the process-local limiter for scaled deployments.
-- [ ] Validate local session data and handle profile-write failures.
+- [x] Validate local demo session data and handle profile-write failures.
 - [ ] Remove unused service-role placeholders from public templates.
 - [ ] Test RLS with anonymous, owner, and non-owner accounts.
 - [ ] Review provider retention and privacy terms before processing real resumes.
@@ -101,4 +86,4 @@ The template includes `SUPABASE_SERVICE_ROLE_KEY`, while the documented current 
 
 ## Scope note
 
-This document records findings from source inspection. No live Supabase project, provider dashboard, secret values, production database policies, or deployed runtime configuration were accessed or changed. Findings should be rechecked against the actual deployed configuration.
+This document records findings from source inspection. No live Supabase project, provider dashboard, secret values, production database policies, or deployed runtime configuration were accessed or changed. The code change was committed, but no local build/test runner or configured GitHub Actions workflow was available in this repository during this pass; automated typecheck/build/test verification remains outstanding. Recheck findings against the actual deployed configuration.
