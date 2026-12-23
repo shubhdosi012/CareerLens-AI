@@ -76,7 +76,7 @@ export function LoginPage() {
         <div className="glass-card p-6 sm:p-8">
           <div className="mb-5 flex items-center justify-between">
             <Badge variant={supabaseReady ? "emerald" : "sky"}>
-              {supabaseReady ? "Supabase Auth Connected" : "Local & Demo Auth Ready"}
+              {supabaseReady ? "Supabase Auth Connected" : "Demo Mode Available"}
             </Badge>
             <Link to="/" className="text-xs font-medium text-indigo-400 hover:text-indigo-300">
               Back to home
