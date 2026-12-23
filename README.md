@@ -82,3 +82,8 @@ clearly labelled deterministic/demo mode.
 ## Academic context
 
 CareerLens AI was developed as a college class project to explore full-stack application development and AI-assisted career workflows. The live AI, voice, authentication, and persistence capabilities depend on the optional services and environment variables described above; when credentials are absent, the application uses its clearly labelled demo behavior. This project should be evaluated as a student learning and demonstration project.
+
+
+## Technical documentation
+
+- [Architecture, data flow, integrations, environment variables, and known limitations](docs/ARCHITECTURE.md)
