@@ -1,4 +1,7 @@
-# CareerLens AI — Your AI-Powered Career Companion
+# CareerLens AI — Academic Class Project
+
+> A college coursework project exploring an AI-assisted career companion. This repository is a student project, not a commercial career service.
+
 
 CareerLens AI is a full-stack SaaS web application for resume diagnostics, job description matching, skill gap mapping, truthful resume building, interview preparation, career roadmaps, and job application tracking.
 
@@ -74,3 +77,8 @@ the `dist` folder would leave the chatbot and voice endpoints unavailable.
 
 Without AI or ElevenLabs variables the application remains usable in its
 clearly labelled deterministic/demo mode.
+
+
+## Academic context
+
+CareerLens AI was developed as a college class project to explore full-stack application development and AI-assisted career workflows. The live AI, voice, authentication, and persistence capabilities depend on the optional services and environment variables described above; when credentials are absent, the application uses its clearly labelled demo behavior. This project should be evaluated as a student learning and demonstration project.
