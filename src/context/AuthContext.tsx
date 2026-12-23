@@ -17,7 +17,7 @@ interface AuthContextValue {
 }
 
 const LOCAL_SESSION_KEY = "careerlens_auth_session_v1";
-const LOCAL_USERS_KEY = "careerlens_local_users_v1";
+const LEGACY_LOCAL_USERS_KEY = "careerlens_local_users_v1";
 
 const DEFAULT_DEMO_USER: UserProfile = {
   id: "demo_user_001",
@@ -33,6 +33,17 @@ const DEFAULT_DEMO_USER: UserProfile = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function isDemoProfile(value: unknown): value is UserProfile {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const profile = value as Partial<UserProfile>;
+  return (
+    profile.isDemoUser === true &&
+    profile.id === DEFAULT_DEMO_USER.id &&
+    typeof profile.email === "string" &&
+    typeof profile.fullName === "string"
+  );
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,8 +55,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
 
     async function init() {
+      // Remove accounts created by the former insecure local-password fallback.
+      try {
+        localStorage.removeItem(LEGACY_LOCAL_USERS_KEY);
+      } catch {
+        // Storage may be unavailable; authentication still fails closed below.
+      }
+
       if (supabaseReady && supabase) {
-        const { data } = await supabase.auth.getSession();
+        const { data, error } = await supabase.auth.getSession();
+        if (error) console.error("Unable to restore Supabase session:", error.message);
         const sessionUser = data.session?.user;
         if (sessionUser && mounted) {
           setUser({
@@ -69,19 +88,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // Check local demo or local account session
+      // Only the fixed sample demo profile may be restored from local storage.
       try {
         const raw = localStorage.getItem(LOCAL_SESSION_KEY);
         if (raw && mounted) {
-          setUser(JSON.parse(raw) as UserProfile);
+          const parsed: unknown = JSON.parse(raw);
+          if (isDemoProfile(parsed)) {
+            setUser(parsed);
+          } else {
+            localStorage.removeItem(LOCAL_SESSION_KEY);
+          }
         }
       } catch {
-        // ignore storage error
+        try {
+          localStorage.removeItem(LOCAL_SESSION_KEY);
+        } catch {
+          // Ignore unavailable browser storage.
+        }
       }
       if (mounted) setLoading(false);
     }
 
-    init();
+    void init();
 
     if (supabaseReady && supabase) {
       const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -100,6 +128,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             publicShareDefault: false,
             onboardingCompleted: true,
           });
+          localStorage.removeItem(LOCAL_SESSION_KEY);
+        } else {
+          setUser((current) => (current?.isDemoUser ? current : null));
         }
       });
       return () => {
@@ -118,25 +149,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cleanEmail = email.trim().toLowerCase();
       if (!cleanEmail || !password) throw new Error("Email and password are required.");
 
-      if (supabaseReady && supabase) {
-        const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
-        if (error) throw new Error(error.message);
-        return;
-      }
-
-      // Local auth fallback when Supabase credentials aren't configured
-      const usersRaw = localStorage.getItem(LOCAL_USERS_KEY);
-      const users: Record<string, { password: string; profile: UserProfile }> = usersRaw
-        ? JSON.parse(usersRaw)
-        : {};
-      const record = users[cleanEmail];
-      if (!record || record.password !== password) {
+      if (!supabaseReady || !supabase) {
         throw new Error(
-          "Invalid local credentials. Sign up first or click 'Continue with Demo Mode'."
+          "Email and password sign-in is unavailable in this demo deployment. Configure Supabase Auth or use Demo Mode."
         );
       }
-      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(record.profile));
-      setUser(record.profile);
+
+      const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+      if (error) throw new Error(error.message);
     },
     [supabaseReady]
   );
@@ -148,38 +168,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error("Please enter your name, a valid email, and a password (6+ characters).");
       }
 
-      if (supabaseReady && supabase) {
-        const { data, error } = await supabase.auth.signUp({
-          email: cleanEmail,
-          password,
-          options: {
-            data: { full_name: fullName.trim() },
-          },
-        });
-        if (error) throw new Error(error.message);
-        return { needsEmailConfirmation: !data.session };
+      if (!supabaseReady || !supabase) {
+        throw new Error(
+          "Account creation requires Supabase Auth, which is not configured for this demo deployment. Use Demo Mode to explore CareerLens AI."
+        );
       }
 
-      const profile: UserProfile = {
-        id: `local_${Math.random().toString(36).slice(2, 10)}`,
+      const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
-        fullName: fullName.trim(),
-        targetRole: "Software Engineer",
-        targetIndustry: "Technology & SaaS",
-        experienceLevel: "Mid-Level (3-5 yrs)",
-        isDemoUser: false,
-        publicShareDefault: false,
-        onboardingCompleted: false,
-      };
-      const usersRaw = localStorage.getItem(LOCAL_USERS_KEY);
-      const users: Record<string, { password: string; profile: UserProfile }> = usersRaw
-        ? JSON.parse(usersRaw)
-        : {};
-      users[cleanEmail] = { password, profile };
-      localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
-      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(profile));
-      setUser(profile);
-      return { needsEmailConfirmation: false };
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+        },
+      });
+      if (error) throw new Error(error.message);
+      return { needsEmailConfirmation: !data.session };
     },
     [supabaseReady]
   );
@@ -208,19 +211,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string) => {
       const cleanEmail = email.trim().toLowerCase();
       if (!cleanEmail) throw new Error("Please enter your email address.");
-      if (supabaseReady && supabase) {
-        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: `${window.location.origin}/login`,
-        });
-        if (error) throw new Error(error.message);
+      if (!supabaseReady || !supabase) {
+        throw new Error("Password reset requires Supabase Auth. Demo Mode does not use personal accounts.");
       }
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: `${window.location.origin}/login`,
+      });
+      if (error) throw new Error(error.message);
     },
     [supabaseReady]
   );
 
   const signOut = useCallback(async () => {
     if (supabaseReady && supabase) {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw new Error(error.message);
     }
     localStorage.removeItem(LOCAL_SESSION_KEY);
     setUser(null);
@@ -228,14 +233,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const updateProfile = useCallback(
     async (patch: Partial<UserProfile>) => {
-      setUser((prev) => {
-        if (!prev) return prev;
-        const next = { ...prev, ...patch };
-        localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(next));
-        return next;
-      });
-      if (supabaseReady && supabase && user && !user.isDemoUser) {
-        await supabase.from("profiles").upsert({
+      if (!user) return;
+      const next = { ...user, ...patch };
+      if (supabaseReady && supabase && !user.isDemoUser) {
+        const { error } = await supabase.from("profiles").upsert({
           id: user.id,
           email: user.email,
           full_name: patch.fullName ?? user.fullName,
@@ -245,7 +246,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           public_share_default: patch.publicShareDefault ?? user.publicShareDefault,
           onboarding_completed: patch.onboardingCompleted ?? user.onboardingCompleted,
         });
+        if (error) throw new Error(error.message);
       }
+      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(next));
+      setUser(next);
     },
     [supabaseReady, user]
   );
